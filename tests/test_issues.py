@@ -93,7 +93,7 @@ def test_repeated_idempotency_key_returns_original_issue() -> None:
         headers=headers,
     )
 
-    # Both responses are successful create responses in this learning API.
+    # Both responses are successful create responses in this API.
     assert first_response.status_code == 201
     assert second_response.status_code == 201
 
