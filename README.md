@@ -1,49 +1,48 @@
 # Retry-Safe Issue Service
 
-A Python/FastAPI API service that safely handles retried issue-creation requests using idempotency keys.
+A Python/FastAPI API service that creates and retrieves issues while safely handling client retries with idempotency keys.
 
 ## Problem
 
-Clients may retry an API request after a timeout, network failure, or uncertain response. Without protection, a retry can create duplicate issues.
+A client may retry an API request after a timeout, network failure, or lost response. If an API creates a new issue every time it receives a request, retries can create duplicate issue records.
 
-For example:
+This service demonstrates how an API can recognize a safe retry and return the original result instead of creating a duplicate.
 
-1. A client sends a request to create an issue.
-2. The service creates the issue successfully.
-3. The response is lost because of a network timeout.
-4. The client retries the request.
-5. Without idempotency handling, the service may create a duplicate issue.
+## Current Status
 
-## Goal
+This project is a learning MVP.
 
-Build a REST API that creates and retrieves issues while ensuring that repeated requests with the same idempotency key do not create duplicate records.
+Implemented:
 
-## Current Implementation
-
-The current MVP implements:
-
-- `GET /health` endpoint
-- `POST /issues` endpoint
-- `GET /issues/{issue_id}` endpoint
-- Request validation with Pydantic models
+- FastAPI application with a health-check endpoint
+- Issue creation and retrieval endpoints
+- Pydantic request validation
 - Server-generated UUID issue IDs
 - UTC creation timestamps
 - Required `Idempotency-Key` request header
-- Safe retry behavior for the same key and identical request data
-- Request hashing with SHA-256
-- `409 Conflict` behavior for reuse of the same key with different request data
-- Automated tests with Pytest
-- Continuous integration with GitHub Actions
+- Safe retry behavior for identical requests
+- SHA-256 request hashing
+- `409 Conflict` response for conflicting idempotency-key reuse
+- Pytest API tests
+- GitHub Actions continuous integration
 
-## API Behavior
+## API Endpoints
 
-### Health Check
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/health` | Confirm that the API service is responding |
+| `POST` | `/issues` | Create an issue safely using an idempotency key |
+| `GET` | `/issues/{issue_id}` | Retrieve an issue by its server-generated ID |
+
+## Health Check
+
+### Request
 
 ```http
 GET /health
 ```
 
-Successful response:
+### Successful Response
 
 ```json
 {
@@ -51,7 +50,11 @@ Successful response:
 }
 ```
 
-### Create an Issue
+The current health check confirms that the API process responds. It does not yet check external dependencies such as a database.
+
+## Create an Issue
+
+### Request
 
 ```http
 POST /issues
@@ -67,7 +70,9 @@ Content-Type: application/json
 }
 ```
 
-A successful new issue returns `201 Created`.
+### Successful Response
+
+A new issue returns `201 Created`.
 
 ```json
 {
@@ -80,47 +85,43 @@ A successful new issue returns `201 Created`.
 }
 ```
 
-The ID and timestamp above are examples. The service generates real values at runtime.
+The ID and timestamp above are examples. The service generates real values when it processes a request.
 
-### Retrieve an Issue
+## Input Validation
 
-```http
-GET /issues/{issue_id}
-```
+The create-issue endpoint requires:
 
-- Returns `200 OK` and the issue when the ID exists.
-- Returns `404 Not Found` when no issue matches the requested ID.
-
-## Idempotency Rules
-
-The `Idempotency-Key` header represents one logical create operation.
-
-| Request condition | Service behavior |
+| Field | Requirements |
 |---|---|
-| New idempotency key with valid issue data | Creates a new issue and returns `201 Created` |
-| Same key with identical issue data | Returns the original issue; does not create a duplicate |
+| `title` | Text between 1 and 200 characters |
+| `description` | Text between 1 and 2,000 characters |
+| `priority` | Exactly `low`, `medium`, or `high` |
+| `Idempotency-Key` header | Required for every create request |
+
+Invalid requests return `422 Unprocessable Entity`.
+
+## Idempotency Behavior
+
+The `Idempotency-Key` header identifies one logical create operation.
+
+| Request condition | Result |
+|---|---|
+| New key with valid issue data | Creates a new issue and returns `201 Created` |
+| Same key with identical issue data | Returns the original issue without creating a duplicate |
 | Same key with different issue data | Returns `409 Conflict` |
 | Missing idempotency key | Returns `422 Unprocessable Entity` |
-| Invalid issue fields | Returns `422 Unprocessable Entity` |
 
 ### Safe Retry Example
 
 First request:
 
-```http
-POST /issues
+```text
 Idempotency-Key: request-123
+title: Login failure
+priority: high
 ```
 
-```json
-{
-  "title": "Login failure",
-  "description": "Users receive an error after submitting credentials.",
-  "priority": "high"
-}
-```
-
-If the client does not receive the response and retries the same request with the same key and same data, the service returns the original issue. It does not create a second issue.
+If the client does not receive the response and safely retries with the same key and identical issue data, the service returns the original issue. It does not create another issue.
 
 ### Conflicting Key-Reuse Example
 
@@ -140,71 +141,66 @@ title: Database outage
 priority: high
 ```
 
-The service rejects the later request with `409 Conflict` because the same idempotency key cannot represent two different create operations.
+The service returns `409 Conflict` because one idempotency key cannot represent two different create operations.
 
-## Request Hashing Design
+## Request Hashing
 
-For each new issue request, the service creates a SHA-256 hash from the validated client-supplied fields:
+For each new request, the service creates a SHA-256 hash using the validated client-provided fields:
 
 ```text
 title + description + priority
 ```
 
-The service stores:
+The service stores this logical mapping:
 
 ```text
 Idempotency-Key → request hash + original issue
 ```
 
-When the same key is received again:
+When the same key arrives again:
 
-- A matching request hash means it is a safe retry.
-- A different request hash means the key was reused with different data, so the service returns `409 Conflict`.
+- A matching hash means the request is a safe retry, so the original issue is returned.
+- A different hash means the key was reused with different data, so the request is rejected with `409 Conflict`.
 
 ## Testing and Continuous Integration
 
-The project uses Pytest for automated API tests.
+The project uses Pytest for automated API testing.
 
-Current tests cover:
+Current coverage includes:
 
-- Health-check behavior
+- Health-check response
 - Successful issue creation
 - Missing idempotency-key rejection
+- Empty-title rejection
+- Invalid-priority rejection
 - Retrieval of an existing issue
 - `404 Not Found` for an unknown issue ID
-- Safe retries using the same key and identical data
-- `409 Conflict` for reuse of one key with different request data
+- Safe retry with the same key and same data
+- `409 Conflict` for the same key with different data
 
-GitHub Actions runs the test suite automatically on every commit to the `main` branch.
+GitHub Actions automatically installs dependencies and runs the test suite after each commit to the `main` branch.
 
 ## Current Limitations
 
-This is a MVP. It currently uses Python dictionaries for in-memory storage.
+The current MVP stores issues and idempotency records in Python dictionaries.
 
-That means:
+As a result:
 
-- Issues and idempotency records disappear when the service restarts.
+- Data disappears when the API service restarts.
 - Multiple service instances would not share the same data.
-- The in-memory implementation does not protect against concurrent requests.
-- The service has no authentication, authorization, rate limiting, database, monitoring, or deployment environment yet.
+- The implementation does not yet protect against concurrent requests.
+- Authentication, authorization, rate limiting, monitoring, and deployment environments are not yet implemented.
 
 ## Planned Improvements
 
-- PostgreSQL persistence for issues and idempotency records
-- Database constraints, transactions, and concurrency protection
-- Database migrations
+- PostgreSQL persistence
+- Database constraints and migrations
+- Transaction handling and race-condition protection
 - Structured logging and observability
-- Improved health checks for dependencies
+- Dependency-aware health checks
 - Authentication and authorization
 - Rate limiting
 - Docker and Docker Compose
-- Continuous delivery workflow with controlled deployment approval
-- Architecture diagram and API documentation
-- Integration tests against PostgreSQL
-- Demo script walkthrough
-
-## Summary
-
-This project demonstrates practical backend reliability design.
-
-> I built a FastAPI issue service that prevents duplicate resource creation during client retries. The service uses a client-provided idempotency key and a SHA-256 hash of validated request data. A matching key and hash returns the original issue, while reuse of a key with different request data returns HTTP 409 Conflict. I added automated API tests and GitHub Actions CI to validate the behavior on every commit.
+- Controlled continuous delivery workflow
+- Integration tests using PostgreSQL
+- Architecture and data-model diagrams
