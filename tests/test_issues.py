@@ -39,7 +39,25 @@ def test_create_issue() -> None:
     assert body["created_at"]
 
 
+def test_missing_idempotency_key_returns_validation_error() -> None:
+    """Verify that issue creation is rejected when the required header is absent."""
+    payload = {
+        "title": "Login failure",
+        "description": "Users receive an error after submitting credentials.",
+        "priority": "high",
+    }
+
+    # This intentionally omits Idempotency-Key. Without a key, the service
+    # cannot determine whether a later request is a safe retry or a new request.
+    response = client.post("/issues", json=payload)
+
+    # FastAPI returns 422 when a required request field, including a header,
+    # is missing or invalid.
+    assert response.status_code == 422
+
+
 def test_repeated_idempotency_key_returns_original_issue() -> None:
+    """Verify that a retry with identical data returns the original issue."""
     # Example:
     # First request:
     #   Key: request-123
@@ -86,6 +104,7 @@ def test_repeated_idempotency_key_returns_original_issue() -> None:
 
 
 def test_reused_idempotency_key_with_different_data_returns_conflict() -> None:
+    """Verify that one key cannot be reused for two different create operations."""
     # Example:
     # First request:
     #   Key: request-123
