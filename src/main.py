@@ -13,7 +13,7 @@ app = FastAPI(
     version="0.1.0",
 )
 
-# Temporary in-memory storage for the learning MVP.
+# Temporary in-memory storage for the MVP.
 # This data disappears whenever the API service restarts.
 issues: dict[str, IssueResponse] = {}
 
