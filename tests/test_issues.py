@@ -40,7 +40,18 @@ def test_create_issue() -> None:
 
 
 def test_repeated_idempotency_key_returns_original_issue() -> None:
-    """Verify that a retry with identical data returns the original issue."""
+    # Example:
+    # First request:
+    #   Key: request-123
+    #   Body: {"title": "Login failure", "priority": "high"}
+    #
+    # Retry after a timeout or lost response:
+    #   Key: request-123
+    #   Body: {"title": "Login failure", "priority": "high"}
+    #
+    # Both requests represent one logical create operation because the key and
+    # request data are the same. The service must return the original issue
+    # rather than create a duplicate issue with a new ID.
     payload = {
         "title": "Login failure",
         "description": "Users receive an error after submitting credentials.",
@@ -75,7 +86,18 @@ def test_repeated_idempotency_key_returns_original_issue() -> None:
 
 
 def test_reused_idempotency_key_with_different_data_returns_conflict() -> None:
-    """Verify that one key cannot be reused for two different create operations."""
+    # Example:
+    # First request:
+    #   Key: request-123
+    #   Body: {"title": "Login failure", "priority": "high"}
+    #
+    # Later request with the same key:
+    #   Key: request-123
+    #   Body: {"title": "Database outage", "priority": "high"}
+    #
+    # The key identifies the original logical operation, but the bodies differ.
+    # The service must reject the second request with 409 Conflict rather than
+    # return the wrong original issue or create a second issue.
     first_payload = {
         "title": "Login failure",
         "description": "Users receive an error after submitting credentials.",
