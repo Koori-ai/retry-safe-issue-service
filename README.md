@@ -10,7 +10,7 @@ This service demonstrates how an API can recognize a safe retry and return the o
 
 ## Current Status
 
-This project is a learning MVP.
+This project is a MVP.
 
 Implemented:
 
