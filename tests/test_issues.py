@@ -81,4 +81,36 @@ def test_reused_idempotency_key_with_different_data_returns_conflict() -> None:
         "description": "Users receive an error after submitting credentials.",
         "priority": "high",
     }
-    second_payload
+    second_payload = {
+        "title": "Database outage",
+        "description": "The application cannot connect to the database.",
+        "priority": "high",
+    }
+
+    # This key is deliberately reused to test the unsafe/conflicting scenario.
+    headers = {"Idempotency-Key": "test-conflicting-request-001"}
+
+    # The first request establishes the key-to-request mapping.
+    first_response = client.post(
+        "/issues",
+        json=first_payload,
+        headers=headers,
+    )
+
+    # The second request has the same key but different request data.
+    second_response = client.post(
+        "/issues",
+        json=second_payload,
+        headers=headers,
+    )
+
+    # The original request succeeds; conflicting reuse is rejected.
+    assert first_response.status_code == 201
+    assert second_response.status_code == 409
+
+    # The API should return a clear explanation for the conflict.
+    assert second_response.json() == {
+        "detail": (
+            "Idempotency-Key has already been used with different request data"
+        )
+    }
