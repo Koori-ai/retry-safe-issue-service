@@ -1,2 +1,11 @@
+# FastAPI framework and standard local-development/server dependencies.
 fastapi[standard]
+
+# Test framework used to discover and run automated API tests.
 pytest
+
+# ORM and SQL toolkit used to define and query database tables from Python.
+sqlalchemy
+
+# PostgreSQL database driver used by Python to connect to PostgreSQL.
+psycopg[binary]
